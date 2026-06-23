@@ -1,0 +1,13 @@
+# 秘密情報（絶対にコミットしない）
+client_secret.json
+token.json
+token*.json
+*sa-key*.json
+sa-key.json
+*-credentials.json
+
+# 環境
+.venv/
+__pycache__/
+*.pyc
+.DS_Store

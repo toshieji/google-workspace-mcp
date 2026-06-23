@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""google-workspace MCP サーバ（stdio）。
+
+Google Drive / Docs / Sheets / Slides を操作する MCP。共有リンク設定・個別共有・コメント付与・
+本文/セル/スライドの編集・移動・ゴミ箱/削除を公開する。中核は gdocs.py（CLI でも動く）。本 server は薄いラッパ。
+認証は OAuth（token.json）。
+
+提案モード（Suggesting）の自動作成は Google Docs API に無いため、
+gdocs_suggest_as_comments（提案＋理由をコメントで一括付与）で代替する。
+
+起動: .venv/bin/python server.py   （.mcp.json から stdio 起動）
+"""
+import logging
+import os
+import sys
+
+from mcp.server.fastmcp import FastMCP
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gdocs  # 同ディレクトリの中核ラッパ
+
+logging.basicConfig(
+    level=os.environ.get("GDOCS_LOG_LEVEL", "INFO").upper(),
+    stream=sys.stderr,  # stdout は JSON-RPC のため汚さない
+    format="%(asctime)s google-docs %(levelname)s %(message)s",
+)
+log = logging.getLogger("google-docs")
+
+mcp = FastMCP("google-docs")
+
+
+# ---------- 共有 / 権限 ----------
+@mcp.tool()
+def gdocs_get_permissions(file_id: str) -> list:
+    """ファイル/Doc の現在の共有状態（権限）を列挙する。"""
+    return gdocs.get_permissions(file_id)
+
+
+@mcp.tool()
+def gdocs_set_link_sharing(file_id: str, role: str = "reader", scope: str = "anyone") -> dict:
+    """共有リンクを設定する。role=reader|commenter|writer、scope=anyone(リンクを知る全員)|domain(組織内)。
+    組織ポリシーで anyone 共有が禁止だとエラー → gdocs_share_with を使う。"""
+    return gdocs.set_link_sharing(file_id, role, scope)
+
+
+@mcp.tool()
+def gdocs_share_with(file_id: str, email: str, role: str = "commenter", notify: bool = False) -> dict:
+    """個人/グループのメールへ共有する。role=reader|commenter|writer。notify=True で通知メール。"""
+    return gdocs.share_with(file_id, email, role, notify)
+
+
+# ---------- コメント ----------
+@mcp.tool()
+def gdocs_add_comment(file_id: str, content: str, quote: str = "") -> dict:
+    """コメント（注釈）を付与する。quote 指定時は該当箇所を引用して付ける。"""
+    return gdocs.add_comment(file_id, content, quote or None)
+
+
+@mcp.tool()
+def gdocs_reply_comment(file_id: str, comment_id: str, content: str, resolve: bool = False) -> dict:
+    """コメントへ返信する。resolve=True で解決にする。"""
+    return gdocs.reply_comment(file_id, comment_id, content, resolve)
+
+
+@mcp.tool()
+def gdocs_suggest_as_comments(doc_id: str, items_json: str) -> dict:
+    """[提案モード代替] items_json=[{quote,suggestion,reason}] を「提案＋理由」コメントとして一括付与する。
+    Google Docs API は提案(Suggesting)の作成に非対応のため、コメントで代替する。"""
+    return gdocs.suggest_as_comments(doc_id, items_json)
+
+
+# ---------- 本文編集 ----------
+@mcp.tool()
+def gdocs_replace_text(doc_id: str, find: str, replace: str, match_case: bool = True) -> dict:
+    """本文を置換する（replaceAllText）。occurrencesChanged を返す。"""
+    return gdocs.replace_text(doc_id, find, replace, match_case)
+
+
+@mcp.tool()
+def gdocs_insert_text(doc_id: str, text: str, index: int = 0, after_text: str = "") -> dict:
+    """本文へ挿入する。index>0 でその位置、after_text 指定でその直後、どちらも無ければ末尾。"""
+    return gdocs.insert_text(doc_id, text, index or None, after_text or None)
+
+
+@mcp.tool()
+def gdocs_batch_update(doc_id: str, requests_json: str) -> dict:
+    """生の Docs batchUpdate を実行する（上級者向け）。requests_json は JSON 配列文字列。"""
+    return gdocs.batch_update(doc_id, requests_json)
+
+
+# ---------- 作成 / 移動 / 削除 ----------
+@mcp.tool()
+def gdocs_create_from_markdown(title: str, md: str, parent_id: str = "", as_doc: bool = True) -> dict:
+    """Markdown を Google Doc 化して作成する。webViewLink を返す。as_doc=False で .md のまま保存。"""
+    return gdocs.create_from_markdown(title, md, parent_id or None, as_doc)
+
+
+@mcp.tool()
+def drive_move(file_id: str, add_parents: str, remove_parents: str = "") -> dict:
+    """ファイルを別フォルダへ移動する（add_parents/remove_parents はフォルダID）。"""
+    return gdocs.drive_move(file_id, add_parents, remove_parents or None)
+
+
+@mcp.tool()
+def drive_trash(file_id: str) -> dict:
+    """ファイルをゴミ箱へ移す（復元可能）。"""
+    return gdocs.drive_trash(file_id)
+
+
+@mcp.tool()
+def drive_delete(file_id: str) -> dict:
+    """ファイルを完全削除する（復元不可・要注意）。本番データに効くため慎重に。"""
+    return gdocs.drive_delete(file_id)
+
+
+# ---------- Google Sheets ----------
+@mcp.tool()
+def gsheets_create(title: str, parent_id: str = "") -> dict:
+    """空のスプレッドシートを作成する。webViewLink を返す。共有/移動/削除は drive_* を file_id で使う。"""
+    return gdocs.sheets_create(title, parent_id or None)
+
+
+@mcp.tool()
+def gsheets_read(spreadsheet_id: str, range_a1: str) -> dict:
+    """範囲（A1記法・例 'シート1!A1:C10'）を読み取り values（2次元配列）を返す。"""
+    return gdocs.sheets_read(spreadsheet_id, range_a1)
+
+
+@mcp.tool()
+def gsheets_write(spreadsheet_id: str, range_a1: str, values_json: str) -> dict:
+    """範囲に値を上書きする。values_json は2次元配列のJSON（例 '[["名前","点数"],["山田","85"]]'）。"""
+    return gdocs.sheets_write(spreadsheet_id, range_a1, values_json)
+
+
+@mcp.tool()
+def gsheets_append(spreadsheet_id: str, range_a1: str, values_json: str) -> dict:
+    """範囲の末尾へ行を追加する。values_json は2次元配列のJSON。"""
+    return gdocs.sheets_append(spreadsheet_id, range_a1, values_json)
+
+
+# ---------- Google Slides ----------
+@mcp.tool()
+def gslides_create(title: str, parent_id: str = "") -> dict:
+    """空のプレゼンテーションを作成する。webViewLink を返す。共有/移動/削除は drive_* を file_id で使う。"""
+    return gdocs.slides_create(title, parent_id or None)
+
+
+@mcp.tool()
+def gslides_read(presentation_id: str) -> dict:
+    """各スライドの objectId とテキストを抽出して返す（確認・一次証拠用）。"""
+    return gdocs.slides_read(presentation_id)
+
+
+@mcp.tool()
+def gslides_replace_text(presentation_id: str, find: str, replace: str, match_case: bool = True) -> dict:
+    """全スライドのテキストを一括置換する（replaceAllText）。"""
+    return gdocs.slides_replace_text(presentation_id, find, replace, match_case)
+
+
+@mcp.tool()
+def gslides_batch_update(presentation_id: str, requests_json: str) -> dict:
+    """生の Slides batchUpdate を実行する（上級者向け）。requests_json は JSON 配列。"""
+    return gdocs.slides_batch_update(presentation_id, requests_json)
+
+
+def main():
+    log.info("google-docs MCP start (stdio). token=%s",
+             "present" if os.path.exists(gdocs.TOKEN) else "MISSING (run auth_setup.py)")
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()

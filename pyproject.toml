@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "google-workspace-mcp"
+version = "0.1.0"
+description = "MCP server for Google Drive/Docs/Sheets/Slides — share, comment, edit, move, delete (OAuth, stdio)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+keywords = ["mcp", "google", "drive", "docs", "sheets", "slides", "oauth"]
+dependencies = [
+    "google-api-python-client",
+    "google-auth",
+    "google-auth-oauthlib",
+    "mcp>=1.0",
+]
+
+[project.scripts]
+google-workspace-mcp = "server:main"
+
+[tool.setuptools]
+py-modules = ["server", "gdocs", "auth_setup"]
+
+# 配布メモ:
+# - 開発インストール: `pip install -e .`（同ディレクトリ）。
+# - 起動: `google-workspace-mcp`（= server:main, stdio 待受）。
+# - 認証: 先に client_secret.json を置き `python auth_setup.py` で token.json を生成（README 参照）。
