@@ -1,5 +1,81 @@
 # google-workspace-mcp
 
+An MCP server (stdio) for **Google Drive / Docs / Sheets / Slides**. It lets an MCP client (Claude Code, etc.) share, comment, edit (document body / spreadsheet cells / slide text), move, trash, and delete Google Workspace files — **21 tools** total. Authenticates with OAuth (user account). The core module `gdocs.py` also runs as a standalone CLI.
+
+> ⚠ **The Google Docs API cannot *create* "Suggesting" (tracked-changes) mode** — it is read-only. This server substitutes `gdocs_suggest_as_comments`, which posts each suggestion + rationale as an (anchored) comment.
+
+## Tools (21)
+
+| Category | Tools |
+|---|---|
+| Sharing | `gdocs_get_permissions` / `gdocs_set_link_sharing` / `gdocs_share_with` |
+| Comments | `gdocs_add_comment` / `gdocs_reply_comment` / `gdocs_suggest_as_comments` |
+| Docs body | `gdocs_replace_text` / `gdocs_insert_text` / `gdocs_batch_update` / `gdocs_create_from_markdown` |
+| Drive | `drive_move` / `drive_trash` / `drive_delete` |
+| Sheets | `gsheets_create` / `gsheets_read` / `gsheets_write` / `gsheets_append` |
+| Slides | `gslides_create` / `gslides_read` / `gslides_replace_text` / `gslides_batch_update` |
+
+Sharing / comment / move / delete also work on Sheets & Slides files by `file_id` (Drive-common).
+
+## Setup
+
+### 1. Google Cloud (once)
+1. Enable **Drive API / Google Docs API / Google Sheets API / Google Slides API** in a GCP project.
+2. Create an **OAuth client ID (application type: Desktop)** and place `client_secret.json` in this directory.
+3. Scopes: `drive` + `documents` (Sheets/Slides are also covered by `drive`).
+   - If the OAuth consent screen is *External* + *Testing*, add your account as a test user.
+
+### 2. Virtualenv + dependencies
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+### 3. OAuth consent (once)
+```bash
+.venv/bin/python auth_setup.py
+```
+A browser opens — sign in as the **owner of the target files** and consent → `token.json` is generated.
+
+> Editing/sharing/deleting existing files generally requires the **owner's own credentials** (a service account is a different principal and cannot do anyone-sharing or ownership changes).
+
+### 4. Register in your MCP client (e.g. `.mcp.json`)
+```json
+{
+  "mcpServers": {
+    "google-workspace": {
+      "command": "/ABSOLUTE/PATH/TO/.venv/bin/python",
+      "args": ["/ABSOLUTE/PATH/TO/server.py"]
+    }
+  }
+}
+```
+Replace `/ABSOLUTE/PATH/TO/` with your own paths, then restart the MCP client to load the 21 tools.
+
+## Try it via CLI (`gdocs.py`, on throwaway files)
+```bash
+.venv/bin/python gdocs.py whoami
+DOC=$(.venv/bin/python gdocs.py create_from_markdown --title "scratch" --md $'# test\nbody AAA' | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
+.venv/bin/python gdocs.py replace_text "$DOC" --find AAA --replace BBB
+.venv/bin/python gdocs.py drive_trash "$DOC"
+```
+
+## Secrets (never commit)
+`client_secret.json` / `token.json` / `.venv/` are git-ignored. **Never commit them.**
+
+## Limitations
+- Cannot create Suggesting mode → use `gdocs_suggest_as_comments`.
+- Comment positional anchoring is limited in Docs; the `quote` is embedded into the comment text instead.
+- If org policy forbids "anyone with the link", `gdocs_set_link_sharing(scope=anyone)` errors → use `gdocs_share_with`.
+- `delete` / `move` / sharing changes affect real data — test on throwaway files first.
+
+## License
+MIT License (see `LICENSE`).
+
+---
+
+# google-workspace-mcp（日本語）
+
 Google **Drive / Docs / Sheets / Slides** を操作する MCP サーバ（stdio 方式）。共有リンク設定・個別共有・コメント付与・本文/セル/スライドの編集・移動・ゴミ箱/削除など **計21ツール**を提供します。認証は OAuth（ユーザーアカウント）。中核の `gdocs.py` は MCP を介さず **CLI でも実行**できます。
 
 > ⚠ **提案モード（Suggesting / トラックチェンジ）の“作成”は Google Docs API に存在しません**（読み取り専用）。本サーバは `gdocs_suggest_as_comments`（提案＋理由をコメントで一括付与）で代替します。
@@ -56,14 +132,8 @@ python3 -m venv .venv
 ```bash
 .venv/bin/python gdocs.py whoami
 DOC=$(.venv/bin/python gdocs.py create_from_markdown --title "捨てDoc" --md $'# test\n本文AAA' | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
-.venv/bin/python gdocs.py replace_text  "$DOC" --find AAA --replace BBB
-.venv/bin/python gdocs.py add_comment   "$DOC" --content "確認" --quote "BBB"
-.venv/bin/python gdocs.py set_link_sharing "$DOC" --role commenter --scope anyone
-.venv/bin/python gdocs.py drive_trash   "$DOC"
-# Sheets
-SH=$(.venv/bin/python gdocs.py sheets_create --title "捨てSheet" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
-.venv/bin/python gdocs.py sheets_write "$SH" --range 'A1:B2' --values '[["名前","点数"],["山田","85"]]'
-.venv/bin/python gdocs.py sheets_read  "$SH" --range 'A1:B2'
+.venv/bin/python gdocs.py replace_text "$DOC" --find AAA --replace BBB
+.venv/bin/python gdocs.py drive_trash "$DOC"
 ```
 
 ## 秘密情報（コミットしない）
