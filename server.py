@@ -27,7 +27,48 @@ logging.basicConfig(
 )
 log = logging.getLogger("google-docs")
 
-mcp = FastMCP("google-docs")
+
+# ---------- 認証（Bearer / TokenVerifier）----------
+def _auth_kwargs() -> dict:
+    """MCP_BEARER_TOKENS が設定されていれば FastMCP に token_verifier/auth を渡す（HTTP公開時に有効）。
+    静的トークン検証（OAuth 認可サーバ不要の Resource Server）。claude.ai の一般公開コネクタには
+    別途 OAuth 2.1 認可サーバが要る。"""
+    raw = os.environ.get("MCP_BEARER_TOKENS", "").strip()
+    if not raw:
+        return {}
+    from mcp.server.auth.provider import TokenVerifier, AccessToken
+    from mcp.server.auth.settings import AuthSettings
+
+    tokens = {t.strip() for t in raw.split(",") if t.strip()}
+    scopes = ["mcp"]
+
+    class _StaticVerifier(TokenVerifier):
+        async def verify_token(self, token: str):
+            if token in tokens:
+                return AccessToken(token=token, client_id="static", scopes=scopes, expires_at=None)
+            return None
+
+    issuer = os.environ.get("MCP_ISSUER_URL", "http://localhost:8000")
+    resource = os.environ.get("MCP_RESOURCE_SERVER_URL", issuer)
+    return {
+        "token_verifier": _StaticVerifier(),
+        "auth": AuthSettings(issuer_url=issuer, resource_server_url=resource, required_scopes=scopes),
+    }
+
+
+def _server_kwargs() -> dict:
+    kw: dict = {}
+    host = os.environ.get("MCP_HOST")
+    port = os.environ.get("MCP_PORT")
+    if host:
+        kw["host"] = host
+    if port:
+        kw["port"] = int(port)
+    kw.update(_auth_kwargs())
+    return kw
+
+
+mcp = FastMCP("google-docs", **_server_kwargs())
 
 
 # ---------- 共有 / 権限 ----------
@@ -165,9 +206,19 @@ def gslides_batch_update(presentation_id: str, requests_json: str) -> dict:
 
 
 def main():
-    log.info("google-docs MCP start (stdio). token=%s",
-             "present" if os.path.exists(gdocs.TOKEN) else "MISSING (run auth_setup.py)")
-    mcp.run()
+    """MCP_TRANSPORT=stdio(既定) | streamable-http | sse で待受方式を選ぶ。"""
+    transport = os.environ.get("MCP_TRANSPORT", "stdio").lower()
+    authed = bool(os.environ.get("MCP_BEARER_TOKENS", "").strip())
+    log.info("google-docs MCP start: transport=%s auth=%s token=%s",
+             transport, authed, "present" if os.path.exists(gdocs.TOKEN) else "MISSING (run auth_setup.py)")
+    if transport in ("streamable-http", "http", "streamable_http"):
+        if not authed:
+            log.warning("HTTP transport without MCP_BEARER_TOKENS — 認証なし公開は誰でも実行可能。設定推奨")
+        mcp.run(transport="streamable-http")
+    elif transport == "sse":
+        mcp.run(transport="sse")
+    else:
+        mcp.run()
 
 
 if __name__ == "__main__":
