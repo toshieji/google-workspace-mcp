@@ -64,6 +64,18 @@ def _server_kwargs() -> dict:
         kw["host"] = host
     if port:
         kw["port"] = int(port)
+    # リバースプロキシ/トンネル経由(別Host)で使う場合の DNS-rebinding 保護設定。
+    #   MCP_ALLOWED_HOSTS="*"            → 保護を無効化(Bearer 認証で守る。最小実証/開発向け)
+    #   MCP_ALLOWED_HOSTS="h1,h2"        → 許可ホストを限定(本番推奨)
+    ah = os.environ.get("MCP_ALLOWED_HOSTS", "").strip()
+    if ah:
+        from mcp.server.transport_security import TransportSecuritySettings
+        if ah == "*":
+            kw["transport_security"] = TransportSecuritySettings(enable_dns_rebinding_protection=False)
+        else:
+            hosts = [h.strip() for h in ah.split(",") if h.strip()]
+            kw["transport_security"] = TransportSecuritySettings(
+                allowed_hosts=hosts, allowed_origins=[f"https://{h}" for h in hosts])
     kw.update(_auth_kwargs())
     return kw
 
