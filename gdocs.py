@@ -29,9 +29,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CLIENT_SECRET = os.environ.get("GDOCS_CLIENT_SECRET", os.path.join(HERE, "client_secret.json"))
 TOKEN = os.environ.get("GDOCS_TOKEN", os.path.join(HERE, "token.json"))
 # リンク共有・編集・削除まで行うため drive(フル)＋documents。
+# Slides/Sheets ツールも提供するため presentations/spreadsheets も必須。
+# ここが欠けると Slides(gslides_*)・Sheets(gsheets_*)が権限エラーで失敗する
+# （Docs は documents で動くため「一部だけ失敗」に見えるので要注意）。
 SCOPES = [
     "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/documents",
+    "https://www.googleapis.com/auth/presentations",
+    "https://www.googleapis.com/auth/spreadsheets",
 ]
 
 _drive = None

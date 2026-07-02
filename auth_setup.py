@@ -8,7 +8,8 @@
   → ブラウザが開く。**Drive 上の Doc を作成した所有者アカウント**でログイン＆同意。
   → token.json（refresh token 込み）を保存。以後 gdocs.py / server.py が使う。
 
-scope は drive(フル) ＋ documents（リンク共有・編集・削除まで行うため）。
+scope は Drive/Docs に加え Slides(presentations)/Sheets(spreadsheets)。
+gdocs.py の SCOPES と必ず一致させる（ずれると Slides/Sheets が権限エラーになる）。
 """
 import os
 import sys
@@ -16,9 +17,12 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLIENT_SECRET = os.environ.get("GDOCS_CLIENT_SECRET", os.path.join(HERE, "client_secret.json"))
 TOKEN = os.environ.get("GDOCS_TOKEN", os.path.join(HERE, "token.json"))
+# ⚠ gdocs.py の SCOPES と必ず一致させること（ずれると Slides/Sheets が権限エラー）。
 SCOPES = [
     "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/documents",
+    "https://www.googleapis.com/auth/presentations",
+    "https://www.googleapis.com/auth/spreadsheets",
 ]
 
 
