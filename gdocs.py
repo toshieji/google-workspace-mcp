@@ -13,6 +13,7 @@ token.json が無ければ auth_setup.py を案内（このモジュールは生
 CLI 例:
   python gdocs.py whoami
   python gdocs.py create_from_markdown --title "捨てDoc" --md "# test\n本文"
+  python gdocs.py update_from_markdown <file_id> --md "# test\n新本文"  # 既存ファイルを丸ごと上書き
   python gdocs.py replace_text  <doc_id> --find AAA --replace BBB
   python gdocs.py add_comment   <file_id> --content "指摘" --quote "対象文字列"
   python gdocs.py set_link_sharing <file_id> --role reader --scope anyone
@@ -251,6 +252,21 @@ def create_from_markdown(title, md, parent_id=None, as_doc=True):
     ).execute()
 
 
+def update_from_markdown(file_id, md):
+    """既存ファイルの中身を Markdown で丸ごと上書きする（Drive files.update + media差し替え）。
+    対象ファイルの mimeType はそのまま維持される（Google Doc なら Doc として変換取り込みされる、
+    .md/.txt 等ならテキストとしてそのまま上書きされる）。create_from_markdown が「新規作成専用」なのに対し、
+    こちらは既存 file_id の内容を置き換える（＝Drive ファイルの上書き）ための対となる関数。"""
+    from googleapiclient.http import MediaInMemoryUpload
+
+    drive, _ = services()
+    media = MediaInMemoryUpload(md.encode("utf-8"), mimetype="text/markdown", resumable=False)
+    return drive.files().update(
+        fileId=file_id, media_body=media, supportsAllDrives=True,
+        fields="id,name,mimeType,webViewLink,modifiedTime",
+    ).execute()
+
+
 def drive_move(file_id, add_parents, remove_parents=None):
     """フォルダ移動（addParents/removeParents）。"""
     drive, _ = services()
@@ -421,6 +437,9 @@ def _build_parser():
     s.add_argument("--md"); s.add_argument("--md-file", dest="md_file")
     s.add_argument("--parent"); s.add_argument("--as-md", dest="as_md", action="store_true")
 
+    s = sub.add_parser("update_from_markdown"); s.add_argument("file_id")
+    s.add_argument("--md"); s.add_argument("--md-file", dest="md_file")
+
     s = sub.add_parser("drive_move"); s.add_argument("file_id")
     s.add_argument("--add", dest="add_parents", required=True)
     s.add_argument("--remove", dest="remove_parents")
@@ -471,6 +490,14 @@ def main(argv=None):
         if md is None:
             raise SystemExit("--md か --md-file が必要です")
         r = create_from_markdown(a.title, md, a.parent, as_doc=not a.as_md)
+    elif c == "update_from_markdown":
+        md = a.md
+        if a.md_file:
+            with open(a.md_file, encoding="utf-8") as f:
+                md = f.read()
+        if md is None:
+            raise SystemExit("--md か --md-file が必要です")
+        r = update_from_markdown(a.file_id, md)
     elif c == "drive_move":
         r = drive_move(a.file_id, a.add_parents, a.remove_parents)
     elif c == "drive_trash":

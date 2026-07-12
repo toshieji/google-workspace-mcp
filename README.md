@@ -1,16 +1,16 @@
 # google-workspace-mcp
 
-An MCP server (stdio) for **Google Drive / Docs / Sheets / Slides**. It lets an MCP client (Claude Code, etc.) share, comment, edit (document body / spreadsheet cells / slide text), move, trash, and delete Google Workspace files — **21 tools** total. Authenticates with OAuth (user account). The core module `gdocs.py` also runs as a standalone CLI.
+An MCP server (stdio) for **Google Drive / Docs / Sheets / Slides**. It lets an MCP client (Claude Code, etc.) share, comment, edit (document body / spreadsheet cells / slide text), move, trash, and delete Google Workspace files — **22 tools** total. Authenticates with OAuth (user account). The core module `gdocs.py` also runs as a standalone CLI.
 
 > ⚠ **The Google Docs API cannot *create* "Suggesting" (tracked-changes) mode** — it is read-only. This server substitutes `gdocs_suggest_as_comments`, which posts each suggestion + rationale as an (anchored) comment.
 
-## Tools (21)
+## Tools (22)
 
 | Category | Tools |
 |---|---|
 | Sharing | `gdocs_get_permissions` / `gdocs_set_link_sharing` / `gdocs_share_with` |
 | Comments | `gdocs_add_comment` / `gdocs_reply_comment` / `gdocs_suggest_as_comments` |
-| Docs body | `gdocs_replace_text` / `gdocs_insert_text` / `gdocs_batch_update` / `gdocs_create_from_markdown` |
+| Docs body | `gdocs_replace_text` / `gdocs_insert_text` / `gdocs_batch_update` / `gdocs_create_from_markdown` / `gdocs_update_from_markdown` |
 | Drive | `drive_move` / `drive_trash` / `drive_delete` |
 | Sheets | `gsheets_create` / `gsheets_read` / `gsheets_write` / `gsheets_append` |
 | Slides | `gslides_create` / `gslides_read` / `gslides_replace_text` / `gslides_batch_update` |
@@ -50,13 +50,14 @@ A browser opens — sign in as the **owner of the target files** and consent →
   }
 }
 ```
-Replace `/ABSOLUTE/PATH/TO/` with your own paths, then restart the MCP client to load the 21 tools.
+Replace `/ABSOLUTE/PATH/TO/` with your own paths, then restart the MCP client to load the 22 tools.
 
 ## Try it via CLI (`gdocs.py`, on throwaway files)
 ```bash
 .venv/bin/python gdocs.py whoami
 DOC=$(.venv/bin/python gdocs.py create_from_markdown --title "scratch" --md $'# test\nbody AAA' | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
 .venv/bin/python gdocs.py replace_text "$DOC" --find AAA --replace BBB
+.venv/bin/python gdocs.py update_from_markdown "$DOC" --md $'# test\nbody CCC (overwritten)'
 .venv/bin/python gdocs.py drive_trash "$DOC"
 ```
 
@@ -76,11 +77,11 @@ MIT License (see `LICENSE`).
 
 # google-workspace-mcp（日本語）
 
-Google **Drive / Docs / Sheets / Slides** を操作する MCP サーバ（stdio 方式）。共有リンク設定・個別共有・コメント付与・本文/セル/スライドの編集・移動・ゴミ箱/削除など **計21ツール**を提供します。認証は OAuth（ユーザーアカウント）。中核の `gdocs.py` は MCP を介さず **CLI でも実行**できます。
+Google **Drive / Docs / Sheets / Slides** を操作する MCP サーバ（stdio 方式）。共有リンク設定・個別共有・コメント付与・本文/セル/スライドの編集・移動・ゴミ箱/削除など **計22ツール**を提供します。認証は OAuth（ユーザーアカウント）。中核の `gdocs.py` は MCP を介さず **CLI でも実行**できます。
 
 > ⚠ **提案モード（Suggesting / トラックチェンジ）の“作成”は Google Docs API に存在しません**（読み取り専用）。本サーバは `gdocs_suggest_as_comments`（提案＋理由をコメントで一括付与）で代替します。
 
-## ツール（21）
+## ツール（22）
 
 | 分類 | ツール |
 |---|---|
@@ -133,6 +134,7 @@ python3 -m venv .venv
 .venv/bin/python gdocs.py whoami
 DOC=$(.venv/bin/python gdocs.py create_from_markdown --title "捨てDoc" --md $'# test\n本文AAA' | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
 .venv/bin/python gdocs.py replace_text "$DOC" --find AAA --replace BBB
+.venv/bin/python gdocs.py update_from_markdown "$DOC" --md $'# test\n本文CCC（上書き後）'
 .venv/bin/python gdocs.py drive_trash "$DOC"
 ```
 

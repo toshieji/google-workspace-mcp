@@ -150,6 +150,14 @@ def gdocs_create_from_markdown(title: str, md: str, parent_id: str = "", as_doc:
 
 
 @mcp.tool()
+def gdocs_update_from_markdown(file_id: str, md: str) -> dict:
+    """既存ファイルの中身を Markdown で丸ごと上書きする（Drive の上書き）。create_from_markdown が
+    新規作成専用なのに対し、こちらは既存 file_id の内容を置き換える。対象が Google Doc なら
+    Doc として変換取り込みされ、.md/.txt 等ならテキストとしてそのまま上書きされる。"""
+    return gdocs.update_from_markdown(file_id, md)
+
+
+@mcp.tool()
 def drive_move(file_id: str, add_parents: str, remove_parents: str = "") -> dict:
     """ファイルを別フォルダへ移動する（add_parents/remove_parents はフォルダID）。"""
     return gdocs.drive_move(file_id, add_parents, remove_parents or None)
