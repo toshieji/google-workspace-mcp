@@ -117,10 +117,24 @@ def gdocs_reply_comment(file_id: str, comment_id: str, content: str, resolve: bo
 
 
 @mcp.tool()
+def gdocs_list_comments(file_id: str, include_resolved: bool = False) -> dict:
+    """コメント一覧を返す（返信含む）。既定では未解決コメントのみ。include_resolved=True で解決済みも含む。"""
+    return gdocs.list_comments(file_id, include_resolved)
+
+
+@mcp.tool()
 def gdocs_suggest_as_comments(doc_id: str, items_json: str) -> dict:
     """[提案モード代替] items_json=[{quote,suggestion,reason}] を「提案＋理由」コメントとして一括付与する。
     Google Docs API は提案(Suggesting)の作成に非対応のため、コメントで代替する。"""
     return gdocs.suggest_as_comments(doc_id, items_json)
+
+
+# ---------- 本文読み取り ----------
+@mcp.tool()
+def gdocs_read(doc_id: str, fmt: str = "markdown") -> dict:
+    """Doc の本文を読み取る。fmt=markdown|text|html。Google Doc はエクスポート変換、
+    通常ファイル（.md/.txt 等）は中身をそのまま返す。編集前の内容確認に使う。"""
+    return gdocs.doc_read(doc_id, fmt)
 
 
 # ---------- 本文編集 ----------
@@ -155,6 +169,25 @@ def gdocs_update_from_markdown(file_id: str, md: str) -> dict:
     新規作成専用なのに対し、こちらは既存 file_id の内容を置き換える。対象が Google Doc なら
     Doc として変換取り込みされ、.md/.txt 等ならテキストとしてそのまま上書きされる。"""
     return gdocs.update_from_markdown(file_id, md)
+
+
+@mcp.tool()
+def drive_search(query: str, page_size: int = 20) -> dict:
+    """Drive のファイルを検索する。query は Drive API の q 構文
+    （例 "name contains '議事録' and trashed=false"、"'<folder_id>' in parents"）。更新日時降順。"""
+    return gdocs.drive_search(query, page_size)
+
+
+@mcp.tool()
+def drive_copy(file_id: str, title: str = "", parent_id: str = "") -> dict:
+    """ファイルを複製する。title で新名称、parent_id でコピー先フォルダを指定（省略時は元と同じ）。"""
+    return gdocs.drive_copy(file_id, title or None, parent_id or None)
+
+
+@mcp.tool()
+def drive_rename(file_id: str, name: str) -> dict:
+    """ファイル名を変更する（中身は変わらない）。"""
+    return gdocs.drive_rename(file_id, name)
 
 
 @mcp.tool()

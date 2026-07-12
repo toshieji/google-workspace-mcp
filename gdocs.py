@@ -160,6 +160,25 @@ def reply_comment(file_id, comment_id, content, resolve=False):
     ).execute()
 
 
+def list_comments(file_id, include_resolved=False):
+    """コメント一覧（返信含む）。include_resolved=False なら未解決のみ返す。"""
+    drive, _ = services()
+    out, token = [], None
+    fields = ("nextPageToken,comments(id,content,resolved,createdTime,author(displayName),"
+              "quotedFileContent(value),replies(id,content,author(displayName),createdTime))")
+    while True:
+        res = drive.comments().list(
+            fileId=file_id, pageToken=token, pageSize=100, fields=fields,
+        ).execute()
+        for c in res.get("comments", []):
+            if include_resolved or not c.get("resolved"):
+                out.append(c)
+        token = res.get("nextPageToken")
+        if not token:
+            break
+    return {"count": len(out), "comments": out}
+
+
 def suggest_as_comments(doc_id, items):
     """提案モードの代替。items=[{quote, suggestion, reason}] を「提案＋理由」コメントとして一括付与。"""
     if isinstance(items, str):
@@ -170,6 +189,23 @@ def suggest_as_comments(doc_id, items):
         com = add_comment(doc_id, content, quote=it.get("quote"))
         out.append({"quote": it.get("quote"), "comment_id": com.get("id")})
     return {"count": len(out), "comments": out}
+
+
+# ====================================================================
+# 本文読み取り
+# ====================================================================
+def doc_read(doc_id, fmt="markdown"):
+    """Doc 本文をエクスポートして返す。fmt=markdown|text|html（Drive files.export、上限10MB）。
+    Google Doc 以外（.md/.txt 等の通常ファイル）は files.get(alt=media) でそのまま取得する。"""
+    drive, _ = services()
+    meta = drive.files().get(fileId=doc_id, fields="mimeType,name", supportsAllDrives=True).execute()
+    mime_map = {"markdown": "text/markdown", "text": "text/plain", "html": "text/html"}
+    if meta.get("mimeType", "").startswith("application/vnd.google-apps."):
+        data = drive.files().export(fileId=doc_id, mimeType=mime_map.get(fmt, "text/markdown")).execute()
+    else:
+        data = drive.files().get_media(fileId=doc_id, supportsAllDrives=True).execute()
+    text = data.decode("utf-8", errors="replace") if isinstance(data, bytes) else data
+    return {"name": meta.get("name"), "mimeType": meta.get("mimeType"), "format": fmt, "content": text}
 
 
 # ====================================================================
@@ -264,6 +300,41 @@ def update_from_markdown(file_id, md):
     return drive.files().update(
         fileId=file_id, media_body=media, supportsAllDrives=True,
         fields="id,name,mimeType,webViewLink,modifiedTime",
+    ).execute()
+
+
+def drive_search(query, page_size=20):
+    """Drive ファイル検索。query は Drive API の q 構文
+    （例: "name contains '議事録' and trashed=false"、"'<folder_id>' in parents"）。"""
+    drive, _ = services()
+    res = drive.files().list(
+        q=query, pageSize=page_size, orderBy="modifiedTime desc",
+        fields="files(id,name,mimeType,webViewLink,modifiedTime,parents,trashed)",
+        supportsAllDrives=True, includeItemsFromAllDrives=True,
+    ).execute()
+    files = res.get("files", [])
+    return {"count": len(files), "files": files}
+
+
+def drive_copy(file_id, title=None, parent_id=None):
+    """ファイルを複製する。title で新名称、parent_id でコピー先フォルダを指定（省略時は元と同じ）。"""
+    drive, _ = services()
+    body = {}
+    if title:
+        body["name"] = title
+    if parent_id:
+        body["parents"] = [parent_id]
+    return drive.files().copy(
+        fileId=file_id, body=body, supportsAllDrives=True,
+        fields="id,name,mimeType,webViewLink,parents",
+    ).execute()
+
+
+def drive_rename(file_id, name):
+    """ファイル名を変更する（中身は変わらない）。"""
+    drive, _ = services()
+    return drive.files().update(
+        fileId=file_id, body={"name": name}, supportsAllDrives=True, fields="id,name,webViewLink",
     ).execute()
 
 
@@ -422,6 +493,11 @@ def _build_parser():
     s.add_argument("--content", required=True); s.add_argument("--resolve", action="store_true")
     s = sub.add_parser("suggest_as_comments"); s.add_argument("doc_id")
     s.add_argument("--items", required=True, help='JSON配列 [{"quote","suggestion","reason"}]')
+    s = sub.add_parser("list_comments"); s.add_argument("file_id")
+    s.add_argument("--include-resolved", dest="include_resolved", action="store_true")
+
+    s = sub.add_parser("doc_read"); s.add_argument("doc_id")
+    s.add_argument("--format", dest="fmt", default="markdown", choices=["markdown", "text", "html"])
 
     s = sub.add_parser("replace_text"); s.add_argument("doc_id")
     s.add_argument("--find", required=True); s.add_argument("--replace", required=True)
@@ -440,6 +516,13 @@ def _build_parser():
     s = sub.add_parser("update_from_markdown"); s.add_argument("file_id")
     s.add_argument("--md"); s.add_argument("--md-file", dest="md_file")
 
+    s = sub.add_parser("drive_search")
+    s.add_argument("--query", required=True, help="Drive API q 構文")
+    s.add_argument("--limit", dest="page_size", type=int, default=20)
+    s = sub.add_parser("drive_copy"); s.add_argument("file_id")
+    s.add_argument("--title"); s.add_argument("--parent")
+    s = sub.add_parser("drive_rename"); s.add_argument("file_id")
+    s.add_argument("--name", required=True)
     s = sub.add_parser("drive_move"); s.add_argument("file_id")
     s.add_argument("--add", dest="add_parents", required=True)
     s.add_argument("--remove", dest="remove_parents")
@@ -476,6 +559,10 @@ def main(argv=None):
         r = reply_comment(a.file_id, a.comment_id, a.content, a.resolve)
     elif c == "suggest_as_comments":
         r = suggest_as_comments(a.doc_id, a.items)
+    elif c == "list_comments":
+        r = list_comments(a.file_id, a.include_resolved)
+    elif c == "doc_read":
+        r = doc_read(a.doc_id, a.fmt)
     elif c == "replace_text":
         r = replace_text(a.doc_id, a.find, a.replace, match_case=not a.ignore_case)
     elif c == "insert_text":
@@ -498,6 +585,12 @@ def main(argv=None):
         if md is None:
             raise SystemExit("--md か --md-file が必要です")
         r = update_from_markdown(a.file_id, md)
+    elif c == "drive_search":
+        r = drive_search(a.query, a.page_size)
+    elif c == "drive_copy":
+        r = drive_copy(a.file_id, a.title, a.parent)
+    elif c == "drive_rename":
+        r = drive_rename(a.file_id, a.name)
     elif c == "drive_move":
         r = drive_move(a.file_id, a.add_parents, a.remove_parents)
     elif c == "drive_trash":

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An MCP server (stdio, optionally streamable-http/sse) exposing 22 tools for Google Drive / Docs / Sheets / Slides: sharing, comments, body/cell/slide editing, create/overwrite from Markdown, move, trash, delete. Python, no build step, no test suite.
+An MCP server (stdio, optionally streamable-http/sse) exposing 27 tools for Google Drive / Docs / Sheets / Slides: search, read, sharing, comments, body/cell/slide editing, create/overwrite from Markdown, copy, rename, move, trash, delete. Python, no build step, no test suite.
 
 ## Architecture
 
