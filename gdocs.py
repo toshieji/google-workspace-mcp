@@ -192,11 +192,66 @@ def suggest_as_comments(doc_id, items):
 
 
 # ====================================================================
+# タブ（Google Docs のドキュメントタブ）
+# ====================================================================
+def _find_tab(tabs, tab_id):
+    for t in tabs:
+        if t.get("tabProperties", {}).get("tabId") == tab_id:
+            return t
+        r = _find_tab(t.get("childTabs", []), tab_id)
+        if r:
+            return r
+    return None
+
+
+def _get_tab(doc_id, tab_id):
+    _, docs = services()
+    doc = docs.documents().get(documentId=doc_id, includeTabsContent=True).execute()
+    tab = _find_tab(doc.get("tabs", []), tab_id)
+    if tab is None:
+        raise RuntimeError(f"タブ '{tab_id}' が見つかりません。doc_tabs でタブ一覧を確認してください")
+    return tab
+
+
+def _tab_text(tab):
+    buf = []
+    for el in tab.get("documentTab", {}).get("body", {}).get("content", []):
+        para = el.get("paragraph")
+        if not para:
+            continue
+        for e in para.get("elements", []):
+            buf.append(e.get("textRun", {}).get("content", ""))
+    return "".join(buf)
+
+
+def doc_tabs(doc_id):
+    """タブ一覧（tabId・タイトル・階層）。タブ未使用の文書では単一タブが返る。"""
+    _, docs = services()
+    doc = docs.documents().get(documentId=doc_id, includeTabsContent=True).execute()
+    out = []
+
+    def walk(tabs, level=0):
+        for t in tabs:
+            p = t.get("tabProperties", {})
+            out.append({"tabId": p.get("tabId"), "title": p.get("title"),
+                        "index": p.get("index"), "nestingLevel": level})
+            walk(t.get("childTabs", []), level + 1)
+
+    walk(doc.get("tabs", []))
+    return {"count": len(out), "tabs": out}
+
+
+# ====================================================================
 # 本文読み取り
 # ====================================================================
-def doc_read(doc_id, fmt="markdown"):
+def doc_read(doc_id, fmt="markdown", tab_id=None):
     """Doc 本文をエクスポートして返す。fmt=markdown|text|html（Drive files.export、上限10MB）。
-    Google Doc 以外（.md/.txt 等の通常ファイル）は files.get(alt=media) でそのまま取得する。"""
+    Google Doc 以外（.md/.txt 等の通常ファイル）は files.get(alt=media) でそのまま取得する。
+    tab_id 指定時はそのタブのみをプレーンテキストで返す（エクスポートは全タブ結合のため）。"""
+    if tab_id:
+        tab = _get_tab(doc_id, tab_id)
+        p = tab.get("tabProperties", {})
+        return {"tabId": tab_id, "title": p.get("title"), "format": "text", "content": _tab_text(tab)}
     drive, _ = services()
     meta = drive.files().get(fileId=doc_id, fields="mimeType,name", supportsAllDrives=True).execute()
     mime_map = {"markdown": "text/markdown", "text": "text/plain", "html": "text/html"}
@@ -211,30 +266,36 @@ def doc_read(doc_id, fmt="markdown"):
 # ====================================================================
 # 本文編集（Docs batchUpdate）
 # ====================================================================
-def replace_text(doc_id, find, replace, match_case=True):
-    """本文置換（replaceAllText）。"""
+def replace_text(doc_id, find, replace, match_case=True, tab_id=None):
+    """本文置換（replaceAllText）。tab_id 指定でそのタブのみ、省略時は全タブが対象。"""
     _, docs = services()
-    req = [{"replaceAllText": {
-        "containsText": {"text": find, "matchCase": match_case}, "replaceText": replace}}]
-    res = docs.documents().batchUpdate(documentId=doc_id, body={"requests": req}).execute()
+    body = {"containsText": {"text": find, "matchCase": match_case}, "replaceText": replace}
+    if tab_id:
+        body["tabsCriteria"] = {"tabIds": [tab_id]}
+    res = docs.documents().batchUpdate(documentId=doc_id, body={"requests": [{"replaceAllText": body}]}).execute()
     n = sum(r.get("replaceAllText", {}).get("occurrencesChanged", 0) for r in res.get("replies", []))
     return {"occurrencesChanged": n}
 
 
-def _doc_end_index(doc_id):
+def _body_content(doc_id, tab_id=None):
+    """本文要素リスト。tab_id 指定時はそのタブの body、省略時は既定タブ（先頭）の body。"""
+    if tab_id:
+        return _get_tab(doc_id, tab_id).get("documentTab", {}).get("body", {}).get("content", [])
     _, docs = services()
     doc = docs.documents().get(documentId=doc_id).execute()
+    return doc.get("body", {}).get("content", [])
+
+
+def _doc_end_index(doc_id, tab_id=None):
     end = 1
-    for el in doc.get("body", {}).get("content", []):
+    for el in _body_content(doc_id, tab_id):
         if "endIndex" in el:
             end = el["endIndex"]
     return max(1, end - 1)
 
 
-def _index_after(doc_id, needle):
-    _, docs = services()
-    doc = docs.documents().get(documentId=doc_id).execute()
-    for el in doc.get("body", {}).get("content", []):
+def _index_after(doc_id, needle, tab_id=None):
+    for el in _body_content(doc_id, tab_id):
         para = el.get("paragraph")
         if not para:
             continue
@@ -245,19 +306,22 @@ def _index_after(doc_id, needle):
     return None
 
 
-def insert_text(doc_id, text, index=None, after_text=None):
-    """本文挿入。index 指定 / after_text の直後 / 省略時は末尾。"""
+def insert_text(doc_id, text, index=None, after_text=None, tab_id=None):
+    """本文挿入。index 指定 / after_text の直後 / 省略時は末尾。tab_id 指定でそのタブ内に挿入。"""
     _, docs = services()
     if index is None:
         if after_text:
-            index = _index_after(doc_id, after_text)
+            index = _index_after(doc_id, after_text, tab_id)
             if index is None:
                 raise RuntimeError(f"after_text '{after_text}' が本文に見つかりません")
         else:
-            index = _doc_end_index(doc_id)
-    req = [{"insertText": {"location": {"index": index}, "text": text}}]
+            index = _doc_end_index(doc_id, tab_id)
+    loc = {"index": index}
+    if tab_id:
+        loc["tabId"] = tab_id
+    req = [{"insertText": {"location": loc, "text": text}}]
     docs.documents().batchUpdate(documentId=doc_id, body={"requests": req}).execute()
-    return {"insertedAt": index, "chars": len(text)}
+    return {"insertedAt": index, "tabId": tab_id, "chars": len(text)}
 
 
 def batch_update(doc_id, requests):
@@ -498,13 +562,16 @@ def _build_parser():
 
     s = sub.add_parser("doc_read"); s.add_argument("doc_id")
     s.add_argument("--format", dest="fmt", default="markdown", choices=["markdown", "text", "html"])
+    s.add_argument("--tab", dest="tab_id")
+    s = sub.add_parser("doc_tabs"); s.add_argument("doc_id")
 
     s = sub.add_parser("replace_text"); s.add_argument("doc_id")
     s.add_argument("--find", required=True); s.add_argument("--replace", required=True)
     s.add_argument("--ignore-case", dest="ignore_case", action="store_true")
+    s.add_argument("--tab", dest="tab_id")
     s = sub.add_parser("insert_text"); s.add_argument("doc_id")
     s.add_argument("--text", required=True); s.add_argument("--index", type=int)
-    s.add_argument("--after-text", dest="after_text")
+    s.add_argument("--after-text", dest="after_text"); s.add_argument("--tab", dest="tab_id")
     s = sub.add_parser("batch_update"); s.add_argument("doc_id")
     s.add_argument("--requests", required=True, help="JSON配列")
 
@@ -562,11 +629,13 @@ def main(argv=None):
     elif c == "list_comments":
         r = list_comments(a.file_id, a.include_resolved)
     elif c == "doc_read":
-        r = doc_read(a.doc_id, a.fmt)
+        r = doc_read(a.doc_id, a.fmt, a.tab_id)
+    elif c == "doc_tabs":
+        r = doc_tabs(a.doc_id)
     elif c == "replace_text":
-        r = replace_text(a.doc_id, a.find, a.replace, match_case=not a.ignore_case)
+        r = replace_text(a.doc_id, a.find, a.replace, match_case=not a.ignore_case, tab_id=a.tab_id)
     elif c == "insert_text":
-        r = insert_text(a.doc_id, a.text, a.index, a.after_text)
+        r = insert_text(a.doc_id, a.text, a.index, a.after_text, a.tab_id)
     elif c == "batch_update":
         r = batch_update(a.doc_id, a.requests)
     elif c == "create_from_markdown":

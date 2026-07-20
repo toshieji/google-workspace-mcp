@@ -1,16 +1,16 @@
 # google-workspace-mcp
 
-An MCP server (stdio) for **Google Drive / Docs / Sheets / Slides**. It lets an MCP client (Claude Code, etc.) search, read, share, comment, edit (document body / spreadsheet cells / slide text), copy, move, trash, and delete Google Workspace files — **27 tools** total. Authenticates with OAuth (user account). The core module `gdocs.py` also runs as a standalone CLI.
+An MCP server (stdio) for **Google Drive / Docs / Sheets / Slides**. It lets an MCP client (Claude Code, etc.) search, read, share, comment, edit (document body / spreadsheet cells / slide text), copy, move, trash, and delete Google Workspace files — **28 tools** total. Authenticates with OAuth (user account). The core module `gdocs.py` also runs as a standalone CLI.
 
 > ⚠ **The Google Docs API cannot *create* "Suggesting" (tracked-changes) mode** — it is read-only. This server substitutes `gdocs_suggest_as_comments`, which posts each suggestion + rationale as an (anchored) comment.
 
-## Tools (27)
+## Tools (28)
 
 | Category | Tools |
 |---|---|
 | Sharing | `gdocs_get_permissions` / `gdocs_set_link_sharing` / `gdocs_share_with` |
 | Comments | `gdocs_add_comment` / `gdocs_reply_comment` / `gdocs_list_comments` / `gdocs_suggest_as_comments` |
-| Docs body | `gdocs_read` / `gdocs_replace_text` / `gdocs_insert_text` / `gdocs_batch_update` / `gdocs_create_from_markdown` / `gdocs_update_from_markdown` |
+| Docs body | `gdocs_tabs` / `gdocs_read` / `gdocs_replace_text` / `gdocs_insert_text` / `gdocs_batch_update` / `gdocs_create_from_markdown` / `gdocs_update_from_markdown` |
 | Drive | `drive_search` / `drive_copy` / `drive_rename` / `drive_move` / `drive_trash` / `drive_delete` |
 | Sheets | `gsheets_create` / `gsheets_read` / `gsheets_write` / `gsheets_append` |
 | Slides | `gslides_create` / `gslides_read` / `gslides_replace_text` / `gslides_batch_update` |
@@ -50,7 +50,7 @@ A browser opens — sign in as the **owner of the target files** and consent →
   }
 }
 ```
-Replace `/ABSOLUTE/PATH/TO/` with your own paths, then restart the MCP client to load the 27 tools.
+Replace `/ABSOLUTE/PATH/TO/` with your own paths, then restart the MCP client to load the 28 tools.
 
 ## Try it via CLI (`gdocs.py`, on throwaway files)
 ```bash
@@ -77,7 +77,7 @@ MIT License (see `LICENSE`).
 
 # google-workspace-mcp（日本語）
 
-Google **Drive / Docs / Sheets / Slides** を操作する MCP サーバ（stdio 方式）。検索・読み取り・共有リンク設定・個別共有・コメント付与・本文/セル/スライドの編集・複製・移動・ゴミ箱/削除など **計27ツール**を提供します。認証は OAuth（ユーザーアカウント）。中核の `gdocs.py` は MCP を介さず **CLI でも実行**できます。
+Google **Drive / Docs / Sheets / Slides** を操作する MCP サーバ（stdio 方式）。検索・読み取り・共有リンク設定・個別共有・コメント付与・本文/セル/スライドの編集・複製・移動・ゴミ箱/削除など **計28ツール**を提供します。認証は OAuth（ユーザーアカウント）。中核の `gdocs.py` は MCP を介さず **CLI でも実行**できます。
 
 > ⚠ **提案モード（Suggesting / トラックチェンジ）の“作成”は Google Docs API に存在しません**（読み取り専用）。本サーバは `gdocs_suggest_as_comments`（提案＋理由をコメントで一括付与）で代替します。
 
@@ -87,7 +87,7 @@ Google **Drive / Docs / Sheets / Slides** を操作する MCP サーバ（stdio 
 |---|---|
 | 共有 | `gdocs_get_permissions` / `gdocs_set_link_sharing` / `gdocs_share_with` |
 | コメント | `gdocs_add_comment` / `gdocs_reply_comment` / `gdocs_list_comments` / `gdocs_suggest_as_comments` |
-| Docs 本文 | `gdocs_read` / `gdocs_replace_text` / `gdocs_insert_text` / `gdocs_batch_update` / `gdocs_create_from_markdown` / `gdocs_update_from_markdown` |
+| Docs 本文 | `gdocs_tabs` / `gdocs_read` / `gdocs_replace_text` / `gdocs_insert_text` / `gdocs_batch_update` / `gdocs_create_from_markdown` / `gdocs_update_from_markdown` |
 | Drive | `drive_search` / `drive_copy` / `drive_rename` / `drive_move` / `drive_trash` / `drive_delete` |
 | Sheets | `gsheets_create` / `gsheets_read` / `gsheets_write` / `gsheets_append` |
 | Slides | `gslides_create` / `gslides_read` / `gslides_replace_text` / `gslides_batch_update` |

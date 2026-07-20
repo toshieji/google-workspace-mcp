@@ -129,25 +129,35 @@ def gdocs_suggest_as_comments(doc_id: str, items_json: str) -> dict:
     return gdocs.suggest_as_comments(doc_id, items_json)
 
 
-# ---------- 本文読み取り ----------
+# ---------- 本文読み取り / タブ ----------
 @mcp.tool()
-def gdocs_read(doc_id: str, fmt: str = "markdown") -> dict:
+def gdocs_tabs(doc_id: str) -> dict:
+    """文書のタブ一覧（tabId・タイトル・階層）を返す。タブ指定の読み取り/置換/挿入の前に使う。"""
+    return gdocs.doc_tabs(doc_id)
+
+
+@mcp.tool()
+def gdocs_read(doc_id: str, fmt: str = "markdown", tab_id: str = "") -> dict:
     """Doc の本文を読み取る。fmt=markdown|text|html。Google Doc はエクスポート変換、
-    通常ファイル（.md/.txt 等）は中身をそのまま返す。編集前の内容確認に使う。"""
-    return gdocs.doc_read(doc_id, fmt)
+    通常ファイル（.md/.txt 等）は中身をそのまま返す。tab_id 指定でそのタブのみ（テキスト形式）。"""
+    return gdocs.doc_read(doc_id, fmt, tab_id or None)
 
 
 # ---------- 本文編集 ----------
 @mcp.tool()
-def gdocs_replace_text(doc_id: str, find: str, replace: str, match_case: bool = True) -> dict:
-    """本文を置換する（replaceAllText）。occurrencesChanged を返す。"""
-    return gdocs.replace_text(doc_id, find, replace, match_case)
+def gdocs_replace_text(doc_id: str, find: str, replace: str, match_case: bool = True,
+                       tab_id: str = "") -> dict:
+    """本文を置換する（replaceAllText）。occurrencesChanged を返す。
+    tab_id 指定でそのタブのみ、省略時は全タブが対象（tabId は gdocs_tabs で取得）。"""
+    return gdocs.replace_text(doc_id, find, replace, match_case, tab_id or None)
 
 
 @mcp.tool()
-def gdocs_insert_text(doc_id: str, text: str, index: int = 0, after_text: str = "") -> dict:
-    """本文へ挿入する。index>0 でその位置、after_text 指定でその直後、どちらも無ければ末尾。"""
-    return gdocs.insert_text(doc_id, text, index or None, after_text or None)
+def gdocs_insert_text(doc_id: str, text: str, index: int = 0, after_text: str = "",
+                      tab_id: str = "") -> dict:
+    """本文へ挿入する。index>0 でその位置、after_text 指定でその直後、どちらも無ければ末尾。
+    tab_id 指定でそのタブ内に挿入（tabId は gdocs_tabs で取得）。"""
+    return gdocs.insert_text(doc_id, text, index or None, after_text or None, tab_id or None)
 
 
 @mcp.tool()
