@@ -30,6 +30,13 @@ That copy has features this repo does not — do **not** blindly overwrite it:
 
 Porting flow used so far: copy this repo's `gdocs.py` over, re-insert its extra blocks (`read_text`, `CREDS_HOOK`/`_svc`/`services()` rewrite), apply wrapper edits to its `server.py`, run its boot tests (stdio mode: hook **not** injected; `MCP_OAUTH=1` + dummy web client: hook injected), then `gcloud compute scp --project=databeatwaca210204 --zone=us-west1-b ... gdocs-mcp:~/gdocs-mcp/` and `sudo systemctl restart gdocs-mcp`. Always pass `--project` explicitly — other sessions change the global gcloud default.
 
+### 障害メモ: claude.ai で「502 CLIENT_HTTP_NOT_IMPLEMENTED」(2026-12-19〜)
+
+- 切り分けは `curl -sS -o /dev/null -w '%{http_code}' https://gdocs.ejtter.uk/mcp`。**530 で本文が `1033`** なら Cloudflare Tunnel のコネクタ不在 = VM か `gdocs-tunnel` が止まっている(コードや claude.ai 側の問題ではない)。2026-12-20 はこの状態だった。401/405 等が返るならサーバーは生きており、claude.ai のコネクタを切ってつなぎ直す。
+- 戻し方: `gcloud compute instances describe gdocs-mcp --project=databeatwaca210204 --zone=us-west1-b --format='value(status)'` → `TERMINATED` なら `gcloud compute instances start ...`(同じ引数)。`RUNNING` なら `gcloud compute ssh gdocs-mcp --project=databeatwaca210204 --zone=us-west1-b -- 'sudo systemctl status gdocs-mcp gdocs-tunnel --no-pager; sudo journalctl -u gdocs-tunnel -n 50 --no-pager'` を見て `sudo systemctl restart gdocs-mcp gdocs-tunnel`。
+- 両ユニットは `systemctl is-enabled` が `enabled` であること(VM 再起動で自動復帰させるため)。ディスク満杯(`df -h`)も疑う。
+- 復旧の確認は curl が 530 以外になること → claude.ai から tools/list と読み取り1回。
+
 ## Commands
 
 Requires Python ≥3.10 (`mcp` package floor). On this machine the system `python3` is 3.9 — use `/opt/homebrew/bin/python3.12` to create the venv.
